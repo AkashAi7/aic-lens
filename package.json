@@ -1,0 +1,106 @@
+{
+  "name": "aic-lens",
+  "displayName": "AIC Lens",
+  "description": "Estimate Copilot Chat token and credit usage from prompts and selected files.",
+  "version": "0.0.1",
+  "publisher": "local",
+  "engines": {
+    "vscode": "^1.88.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onCommand:aicLens.openPanel",
+    "onCommand:aicLens.addFiles",
+    "onView:aicLens.view"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "aicLens.openPanel",
+        "title": "AIC Lens: Open Estimator"
+      },
+      {
+        "command": "aicLens.addFiles",
+        "title": "AIC Lens: Add Files"
+      },
+      {
+        "command": "aicLens.removeAllFiles",
+        "title": "AIC Lens: Clear Files"
+      },
+      {
+        "command": "aicLens.useActiveSelection",
+        "title": "AIC Lens: Use Active Selection"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "aicLens.container",
+          "title": "AIC Lens",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "aicLens.container": [
+        {
+          "id": "aicLens.view",
+          "name": "AIC Lens"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "AIC Lens",
+      "properties": {
+        "aicLens.modelProfiles": {
+          "type": "array",
+          "default": [
+            {
+              "id": "gpt-5.4-mini",
+              "label": "GPT-5.4 mini",
+              "creditsPer1kTokens": 1.0,
+              "tokenMultiplier": 1.0
+            },
+            {
+              "id": "gpt-4o",
+              "label": "GPT-4o",
+              "creditsPer1kTokens": 1.6,
+              "tokenMultiplier": 1.15
+            },
+            {
+              "id": "claude-sonnet",
+              "label": "Claude Sonnet",
+              "creditsPer1kTokens": 1.4,
+              "tokenMultiplier": 1.1
+            }
+          ],
+          "description": "Model profiles used to estimate Copilot Chat cost and token usage."
+        },
+        "aicLens.defaultModelId": {
+          "type": "string",
+          "default": "gpt-5.4-mini",
+          "description": "Default model profile used when estimating credits."
+        },
+        "aicLens.maxFileBytes": {
+          "type": "number",
+          "default": 500000,
+          "description": "Maximum file size read for estimation. Larger files are sampled."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "npm run compile",
+    "lint": "tsc -p ./ --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.10",
+    "@types/vscode": "^1.88.0",
+    "typescript": "^5.5.4"
+  }
+}
