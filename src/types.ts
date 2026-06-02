@@ -19,6 +19,7 @@ export interface FileEstimate {
 	tokens: number;
 	characters: number;
 	truncated: boolean;
+	source?: 'manual' | 'active' | 'visible';
 }
 
 export interface EstimateResult {
@@ -26,6 +27,8 @@ export interface EstimateResult {
 	promptTokens: number;
 	selectionTokens: number;
 	fileTokens: number;
+	inputTokens: number;
+	cacheEligibleTokens: number;
 	totalTokens: number;
 	estimatedCredits: number;
 }

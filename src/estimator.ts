@@ -62,7 +62,9 @@ export function estimateUsage(input: EstimateInput, model: ModelProfile): Estima
 	const promptTokens = estimateTokens(input.prompt) + PROMPT_OVERHEAD_TOKENS;
 	const selectionTokens = estimateTokens(input.selectionText) + SELECTION_OVERHEAD_TOKENS;
 	const fileTokens = input.fileSummaries.reduce((sum, file) => sum + file.tokens, 0);
-	const totalTokens = Math.max(1, Math.ceil((promptTokens + selectionTokens + fileTokens) * model.tokenMultiplier));
+	const inputTokens = promptTokens + selectionTokens + fileTokens;
+	const cacheEligibleTokens = selectionTokens + fileTokens;
+	const totalTokens = Math.max(1, Math.ceil(inputTokens * model.tokenMultiplier));
 	const estimatedCredits = Number(((totalTokens / 1000) * model.creditsPer1kTokens).toFixed(3));
 
 	return {
@@ -70,6 +72,8 @@ export function estimateUsage(input: EstimateInput, model: ModelProfile): Estima
 		promptTokens,
 		selectionTokens,
 		fileTokens,
+		inputTokens,
+		cacheEligibleTokens,
 		totalTokens,
 		estimatedCredits,
 	};

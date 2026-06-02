@@ -1,11 +1,12 @@
 import * as vscode from 'vscode';
 import { estimateUsage, getDefaultModel, loadModelProfiles } from './estimator';
-import { EstimateInput, FileEstimate } from './types';
+import { EstimateInput, FileEstimate, ModelProfile } from './types';
 
 interface ViewState {
 	prompt: string;
 	selectionText: string;
-	files: FileEstimate[];
+	manualFiles: FileEstimate[];
+	autoFiles: FileEstimate[];
 	modelId: string;
 }
 
@@ -16,7 +17,8 @@ export class AicLensViewProvider implements vscode.WebviewViewProvider {
 	private readonly state: ViewState = {
 		prompt: '',
 		selectionText: '',
-		files: [],
+		manualFiles: [],
+		autoFiles: [],
 		modelId: getDefaultModel(loadModelProfiles()).id,
 	};
 
@@ -49,17 +51,26 @@ export class AicLensViewProvider implements vscode.WebviewViewProvider {
 	}
 
 	public replaceFiles(files: FileEstimate[]): void {
-		this.state.files = files;
+		this.state.manualFiles = files.map((file) => ({ ...file, source: 'manual' }));
 		this.pushState();
 	}
 
 	public addFiles(files: FileEstimate[]): void {
-		this.state.files = [...this.state.files, ...files.filter((file) => !this.state.files.some((existing) => existing.uri.toString() === file.uri.toString()))];
+		const manualFiles = files.map((file) => ({ ...file, source: 'manual' as const }));
+		this.state.manualFiles = [
+			...this.state.manualFiles,
+			...manualFiles.filter((file) => !this.state.manualFiles.some((existing) => existing.uri.toString() === file.uri.toString())),
+		];
+		this.pushState();
+	}
+
+	public setAutoFiles(files: FileEstimate[]): void {
+		this.state.autoFiles = files;
 		this.pushState();
 	}
 
 	public clearFiles(): void {
-		this.state.files = [];
+		this.state.manualFiles = [];
 		this.pushState();
 	}
 
@@ -67,8 +78,24 @@ export class AicLensViewProvider implements vscode.WebviewViewProvider {
 		return {
 			prompt: this.state.prompt,
 			selectionText: this.state.selectionText,
-			fileSummaries: this.state.files,
+			fileSummaries: this.getCombinedFiles(),
 		};
+	}
+
+	public getCombinedFiles(): FileEstimate[] {
+		const deduped = new Map<string, FileEstimate>();
+		for (const file of this.state.autoFiles) {
+			deduped.set(file.uri.toString(), file);
+		}
+		for (const file of this.state.manualFiles) {
+			deduped.set(file.uri.toString(), file);
+		}
+		return Array.from(deduped.values());
+	}
+
+	public getSelectedModel(): ModelProfile {
+		const profiles = loadModelProfiles();
+		return profiles.find((profile) => profile.id === this.state.modelId) ?? getDefaultModel(profiles);
 	}
 
 	private handleMessage(message: { type: string; value?: string }): void {
@@ -88,6 +115,9 @@ export class AicLensViewProvider implements vscode.WebviewViewProvider {
 			case 'requestRefresh':
 				this.pushState();
 				break;
+			case 'clearFiles':
+				this.clearFiles();
+				break;
 		}
 	}
 
@@ -98,8 +128,25 @@ export class AicLensViewProvider implements vscode.WebviewViewProvider {
 
 		const profiles = loadModelProfiles();
 		const model = profiles.find((profile) => profile.id === this.state.modelId) ?? getDefaultModel(profiles);
-		const estimate = estimateUsage(this.getInput(), model);
-		this.view.webview.postMessage({ type: 'state', state: this.state, estimate, profiles });
+		const combinedFiles = this.getCombinedFiles();
+		const estimate = estimateUsage({
+			prompt: this.state.prompt,
+			selectionText: this.state.selectionText,
+			fileSummaries: combinedFiles,
+		}, model);
+		this.view.webview.postMessage({
+			type: 'state',
+			state: {
+				prompt: this.state.prompt,
+				selectionText: this.state.selectionText,
+				modelId: this.state.modelId,
+				files: combinedFiles,
+				manualFileCount: this.state.manualFiles.length,
+				autoFileCount: this.state.autoFiles.length,
+			},
+			estimate,
+			profiles,
+		});
 		this.onStateChanged();
 	}
 
@@ -210,8 +257,12 @@ export class AicLensViewProvider implements vscode.WebviewViewProvider {
 			</div>
 			<div class="card">
 				<div class="metric"><span>Estimated tokens</span><strong id="tokens">0</strong></div>
+				<div class="metric"><span>Input tokens</span><strong id="inputTokens">0</strong></div>
+				<div class="metric"><span>Cache-eligible tokens</span><strong id="cacheTokens">0</strong></div>
+				<div class="metric"><span>Output tokens</span><strong>unknown</strong></div>
 				<div class="metric"><span>Estimated credits</span><strong id="credits">0.000</strong></div>
 				<div class="metric"><span>Files included</span><strong id="fileCount">0</strong></div>
+				<div class="metric"><span>Auto / manual files</span><strong id="fileSplit">0 / 0</strong></div>
 				<div class="metric"><span>Model</span><strong id="modelLabel">-</strong></div>
 			</div>
 			<div class="card">
@@ -224,8 +275,11 @@ export class AicLensViewProvider implements vscode.WebviewViewProvider {
 				const prompt = document.getElementById('prompt');
 				const selection = document.getElementById('selection');
 				const tokens = document.getElementById('tokens');
+				const inputTokens = document.getElementById('inputTokens');
+				const cacheTokens = document.getElementById('cacheTokens');
 				const credits = document.getElementById('credits');
 				const fileCount = document.getElementById('fileCount');
+				const fileSplit = document.getElementById('fileSplit');
 				const modelLabel = document.getElementById('modelLabel');
 				const files = document.getElementById('files');
 				const refresh = document.getElementById('refresh');
@@ -262,13 +316,17 @@ export class AicLensViewProvider implements vscode.WebviewViewProvider {
 					prompt.value = state.prompt;
 					selection.value = state.selectionText;
 					tokens.textContent = String(estimate.totalTokens);
+					inputTokens.textContent = String(estimate.inputTokens);
+					cacheTokens.textContent = String(estimate.cacheEligibleTokens);
 					credits.textContent = estimate.estimatedCredits.toFixed(3);
 					fileCount.textContent = String(state.files.length);
+					fileSplit.textContent = String(state.autoFileCount) + ' / ' + String(state.manualFileCount);
 					modelLabel.textContent = estimate.model.label;
 					files.innerHTML = '';
 					for (const file of state.files) {
 						const item = document.createElement('li');
-						item.textContent = file.name + ' • ' + file.tokens + ' tokens' + (file.truncated ? ' • truncated' : '');
+						const sourceTag = file.source ? ' [' + file.source + ']' : '';
+						item.textContent = file.name + sourceTag + ' • ' + file.tokens + ' tokens' + (file.truncated ? ' • truncated' : '');
 						files.appendChild(item);
 					}
 				});

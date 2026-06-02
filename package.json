@@ -2,7 +2,7 @@
   "name": "aic-lens",
   "displayName": "AIC Lens",
   "description": "Estimate Copilot Chat token and credit usage from prompts and selected files.",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "publisher": "local",
   "repository": {
     "type": "git",
@@ -88,6 +88,21 @@
           "type": "string",
           "default": "gpt-5.4-mini",
           "description": "Default model profile used when estimating credits."
+        },
+        "aicLens.includeActiveFileContext": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically include the active file as context in token estimation."
+        },
+        "aicLens.includeVisibleEditorsContext": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically include visible editor files as context in token estimation."
+        },
+        "aicLens.maxAutoContextFiles": {
+          "type": "number",
+          "default": 8,
+          "description": "Maximum number of auto-discovered context files to include."
         },
         "aicLens.maxFileBytes": {
           "type": "number",
